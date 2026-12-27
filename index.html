@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#faf6ec">
+<title>地图能对折</title>
+<style>
+:root {
+  --paper:#faf6ec; --ink:#2b2b2b; --teal:#247b71; --red:#d64541;
+  --line:rgba(43,43,43,.19); --wash:rgba(36,123,113,.085);
+  --pad:clamp(14px,5.3vw,24px);
+  color:var(--ink); background:var(--paper);
+  font:16px/1.5 system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  -webkit-text-size-adjust:100%; text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-user-select:none; user-select:none;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body,h1,h2,p,figure {margin:0}
+body {height:100vh; height:100dvh; overflow:hidden; overscroll-behavior:none;
+  padding:max(4px,env(safe-area-inset-top)) env(safe-area-inset-right) max(4px,env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  display:grid; grid-template:minmax(0,1fr)/minmax(0,1fr); place-items:center}
+#app {width:min(100%,430px); height:min(100%,940px); min-height:0; min-width:0}
+.view {height:100%; width:100%; display:flex; flex-direction:column; align-items:center; padding:0 var(--pad)}
+.teal {color:var(--teal)}
+.red {color:var(--red)}
+.symbols {position:absolute; top:0; left:0; pointer-events:none}
+svg {display:block}
+.icon {width:22px; height:22px; flex-shrink:0; overflow:visible}
+button {background:none; border:0; margin:0; padding:0; font:inherit; font-weight:600; color:inherit; cursor:pointer;
+  min-width:44px; min-height:44px; touch-action:manipulation; display:flex; align-items:center; justify-content:center; gap:8px;
+  transition:background-color .14s, transform .14s; white-space:nowrap}
+button:disabled {cursor:default}
+button:focus-visible {outline:3px solid var(--red); outline-offset:3px}
+button:active:not(:disabled) {transform:scale(.96)}
+.btn {border:1.8px solid currentColor; border-radius:14px; width:100%; height:clamp(46px,6.9dvh,60px);
+  font-size:18px; letter-spacing:.08em; flex-shrink:0; font-weight:700}
+.main-btn {background:var(--teal); color:var(--paper); border-color:var(--teal)}
+.accent {color:var(--red)}
+.accent.ready {background:var(--red); color:var(--paper); border-color:var(--red)}
+.simple {font-size:14px; gap:6px; padding:0 4px}
+.simple .icon {width:20px; height:20px}
+.top {display:flex; width:100%; align-items:center; justify-content:space-between; height:clamp(46px,8.5dvh,80px);
+  flex:none; position:relative}
+.top .simple:first-child {margin-left:-8px; gap:2px}
+.top .sound {margin-right:-3px}
+.sound[aria-pressed="false"] {opacity:.72}
+.brand {display:flex; align-items:center; gap:9px; color:var(--teal); font-size:14px; letter-spacing:.11em; font-weight:750}
+.brand svg {transform:rotate(-8deg)}
+@media(hover:hover) {
+  .simple:hover {color:var(--teal)}
+  .btn:not(.main-btn,.ready):hover, .card:enabled:hover {background:var(--wash)}
+  .main-btn:hover {opacity:.94}
+}
+#home {justify-content:space-between; padding-bottom:clamp(20px,8.6dvh,83px)}
+.welcome {text-align:center; width:100%; margin-top:clamp(5px,2dvh,20px)}
+h1 {margin:auto; width:91%; max-width:342px}
+h1 svg {width:100%}
+.welcome p {font-size:clamp(14px,3.85vw,16px); font-weight:500; letter-spacing:.03em; margin-top:clamp(11px,2.3dvh,22px)}
+.front-art {width:105%; height:35%; max-height:302px; flex-shrink:1; min-height:0}
+.front-art svg {width:100%; height:100%}
+.march {animation:bob 2.8s ease-in-out infinite}
+@keyframes bob {0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.menu {width:min(88%,316px); display:grid; gap:clamp(10px,1.8dvh,17px)}
+.menu .main-btn {position:relative}
+.menu .main-btn svg {position:absolute; right:24px}
+.menu .btn {font-size:clamp(17px,2.4dvh,20px)}
+#select {font-size:17px}
+#levels {padding-bottom:clamp(4px,3dvh,33px)}
+.album {width:100%; margin:auto; text-align:center}
+h2 {font-size:clamp(28px,4.2dvh,38px); letter-spacing:.06em; line-height:1.28}
+#progress,.summary p {font-weight:500; font-size:15px; margin-top:7px}
+#cards {display:grid; grid-template-columns:1fr 1fr; gap:clamp(9px,1.8dvh,16px); margin:clamp(15px,4.2dvh,42px) 0 clamp(6px,2.6dvh,24px)}
+.card {height:clamp(85px,16dvh,148px); border:1.6px solid var(--ink); border-radius:13px; flex-direction:column; gap:clamp(1px,.48dvh,6px)}
+.card strong {font-size:clamp(18px,3.4dvh,32px); font-weight:800; line-height:1.18; color:var(--teal); letter-spacing:.05em}
+.card span {font-weight:700; font-size:clamp(15px,2.2dvh,19px)}
+.card small {display:flex; align-items:center; gap:4px; font-size:13px; min-height:20px}
+.card small svg {height:17px; width:17px}
+.card.done {color:var(--teal); background:var(--wash); border-color:var(--teal)}
+.card:disabled {border:1.5px dashed var(--line); color:rgba(43,43,43,.56)}
+.card:disabled strong {color:inherit}
+#trial {margin:0 auto; gap:10px}
+.switch {width:37px; height:22px; background:var(--line); border-radius:16px; display:flex; align-items:center; padding:3px}
+.switch::before {content:''; border-radius:50%; background:var(--paper); height:16px; width:16px}
+#trial[aria-checked=true] .switch {background:var(--teal); justify-content:flex-end}
+#play {gap:clamp(4px,1dvh,9px)}
+#play .top {height:clamp(44px,6.8dvh,65px)}
+#chapter {font-size:clamp(16px,4.7vw,20px); letter-spacing:.035em; position:absolute; left:50%; transform:translateX(-50%); white-space:nowrap}
+#chapter span {color:var(--red); margin-right:8px; font-weight:750; font-variant-numeric:tabular-nums}
+.stats {width:100%; display:flex; justify-content:space-evenly; align-items:center; flex:none; border-block:1px solid var(--line);
+  height:clamp(43px,7.2dvh,64px); font-size:clamp(13px,3.5vw,15px); font-weight:600; font-variant-numeric:tabular-nums}
+.stats div {display:flex; align-items:center; gap:4px}
+.stats b {font-size:clamp(18px,5vw,23px); line-height:1.2; margin-left:1px}
+.stats svg {width:20px; height:20px}
+.paper-slot {width:100%; flex:1; min-height:0; display:flex; justify-content:center}
+#play .paper-slot {width:calc(100% + var(--pad) * 1.55)}
+#board,#route {width:100%; height:100%; display:block; touch-action:none; -webkit-touch-callout:none}
+#board {cursor:pointer}
+#talk {width:100%; flex:none; display:flex; align-items:center; justify-content:center; gap:9px; font-size:14px;
+  font-weight:550; border-radius:13px; background:var(--wash); position:relative; height:clamp(50px,7dvh,64px); padding:0 12px; line-height:1.45}
+#talk:before {content:''; position:absolute; bottom:100%; left:calc(50% - 9px); border:9px solid transparent; border-bottom-color:var(--wash)}
+#talk.warn {color:var(--red)}
+#tip {text-align:center}
+#number {font-size:13px; white-space:nowrap; font-weight:750; color:var(--teal); letter-spacing:.03em}
+#number:not([hidden])+#tip {flex:1; text-align:left}
+#skip {font-size:13px; color:var(--teal); padding:0}
+.controls {display:flex; width:100%; gap:clamp(8px,2.8vw,14px); margin-top:clamp(3px,.8dvh,9px)}
+.controls .btn {font-size:clamp(16px,4.3vw,19px); padding-left:1px; letter-spacing:.02em; flex:1; min-width:0}
+.tools {display:flex; gap:20px; align-items:center; justify-content:center; margin-bottom:clamp(0px,1dvh,10px)}
+.tools::before {content:""; order:1; height:14px; width:1px; background:var(--line)}
+.tools .simple {padding:0 10px; font-size:15px}
+.tools .simple:last-child {order:2}
+.guide {outline:2px dashed var(--red); outline-offset:3px}
+#result {text-align:center; padding-block:clamp(10px,4.2dvh,48px) clamp(5px,2dvh,24px); gap:clamp(8px,2.4dvh,24px)}
+.caption {font-weight:700; font-size:14px; letter-spacing:.09em; margin-bottom:clamp(5px,1.1dvh,10px)}
+.summary h2 {color:var(--teal); font-size:clamp(30px,5dvh,46px)}
+#result.lost h2 {color:var(--red)}
+figure {width:100%; display:flex; flex-direction:column; align-items:center; gap:6px; min-height:0; flex:1}
+figcaption {display:flex; align-items:center; gap:10px; font-size:14px; font-weight:650; letter-spacing:.1em}
+figcaption:before,figcaption:after {content:''; width:30px; border-top:1.5px dashed var(--red)}
+#shortcuts {font-size:15px; font-weight:550}
+#result .menu {gap:clamp(7px,1.4dvh,12px)}
+#result .menu .btn {height:clamp(45px,6.6dvh,56px); font-size:17px}
+@media(max-width:360px) {
+  #talk {padding:0 8px; gap:6px; font-size:13px}
+  .stats svg {width:17px; height:17px}
+  .stats div {gap:2px}
+  .simple {font-size:13px}
+  .simple.sound {gap:4px}
+  #chapter span {margin-right:5px}
+}
+@media(max-height:660px) {
+  #home {padding-bottom:5dvh}
+  #play {gap:4px}
+  .tools {margin:0}
+  #talk {height:46px}
+  #result {padding-block:10px 0; gap:9px}
+  .summary p {margin-top:2px; font-size:14px}
+  #shortcuts {font-size:14px}
+  figure {gap:3px}
+}
+@media(prefers-reduced-motion:reduce) {.march {animation:none}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+  <defs>
+    <g id="bell-stroke" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-10 6Q-7 3 -7 -3A7 7 0 0 1 7 -3Q7 3 10 6Q0 8 -10 6Z" fill="var(--paper)"/>
+      <path d="M0 -10v-2M-1 10q1 2 2 0" fill="none"/>
+    </g>
+    <g id="flag-art" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-8 13V-14m-5 28h11" stroke="var(--ink)" stroke-width="2.6"/>
+      <path d="M-7 -13L13 -6 -7 1Z" stroke="var(--red)" stroke-width="2" fill="var(--red)"/>
+    </g>
+    <g id="walker" stroke="var(--teal)" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <path d="M-1 -3L-3 6m0 -4L2 7l3 6m-8 -8l-4 6 -5 1M-11 1l5 -4 6 1 5 5 5 -4" stroke-width="3.9"/>
+      <circle cx="1" cy="-9" r="7.5" fill="var(--teal)" stroke-width="1.3"/>
+      <path stroke="var(--paper)" stroke-width="1.55" d="M1 -10v1m4 -1v1"/>
+    </g>
+    <g id="prints" fill="currentColor">
+      <ellipse cx="-3.7" cy="-2.5" rx="2.25" ry="4.3" transform="rotate(-13 -3.7 -2.5)"/>
+      <ellipse cx="3.7" cy="2.5" rx="2.25" ry="4.3" transform="rotate(13 3.7 2.5)"/>
+    </g>
+    <g id="fold-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+      <path d="M2 5l7-3 7 3 6-3v17l-6 3-7-3-7 3zM9 2v17m7-14v17"/>
+    </g>
+    <g id="four" stroke="currentColor" stroke-width="1.9" fill="none">
+      <rect x="2.5" y="2.5" width="7" height="7" rx="1.5"/><rect x="14" y="2.5" width="7" height="7" rx="1.5"/>
+      <rect x="2.5" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+    </g>
+    <g id="sound-icon" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2">
+      <path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/>
+    </g>
+    <g id="off-icon" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2">
+      <path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/>
+    </g>
+    <g id="go-icon" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2.1">
+      <path d="M2 12h19m-8-7 8 7-8 7"/>
+    </g>
+    <g id="back-icon" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2.3">
+      <path d="M14 5l-7 7 7 7"/>
+    </g>
+    <g id="again-icon" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2">
+      <path d="M3 4v6h6M4 9a8.5 8.5 0 1 1 0 7"/>
+    </g>
+    <g id="lock-icon" stroke="currentColor" stroke-width="2" fill="none">
+      <rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>
+    </g>
+    <g id="cut" fill="var(--paper)" stroke="var(--red)" stroke-width="1.8" stroke-linecap="round">
+      <circle cx="-4" cy="-5" r="2.8"/><circle cx="4" cy="-5" r="2.8"/>
+      <path d="M-2 -3 5 8M2 -3 -5 8"/>
+    </g>
+    <g id="twinkle" fill="currentColor"><path d="M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10"/></g>
+  </defs>
+</svg>
+<main id="app">
+  <section id="home" class="view">
+    <header class="top">
+      <div class="brand"><svg class="icon"><use href="#fold-icon"/></svg>纸上解谜</div>
+      <button type="button" class="simple sound" id="home-sound"></button>
+    </header>
+    <div class="welcome">
+      <h1 aria-label="地图能对折">
+        <svg viewBox="0 0 322 83" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <!-- Five hand-lettered characters -->
+          <g transform="translate(7 12) rotate(-5 26 28)">
+            <path d="M1 21l16-2M10 5l-1 37M0 46l18-7M25 13l-1 29q-1 10 7 10l15-1q8 0 8-10M18 29l32-16q1 15-3 21l-4-1M36 2l-1 38"/>
+          </g>
+          <g transform="translate(70 11) rotate(3 26 27)">
+            <path d="M3 4l-1 49M4 5l46-2-1 49M3 50l45-1"/>
+            <path stroke-width="4.3" d="M21 11l-8 9m6-5 16-1q-9 11-23 15m7-11q7 8 21 10M24 30l6 2m-11 5 14 4"/>
+          </g>
+          <g transform="translate(131 11) rotate(-4 26 27)">
+            <path d="M13 2l-10 15 21-2-4-7M5 53L6 25l17-2-1 29-5-1M33 3v15q0 5 6 5h7q6 0 6-7M34 14l15-8M33 31v15q0 6 6 6h7q7 0 7-8M35 41l15-8"/>
+            <path d="M8 33l13-1M7 42l14-2" stroke-width="4.5"/>
+          </g>
+          <g transform="translate(197 12) rotate(3 26 27)" class="red">
+            <path d="M1 13l22-3Q19 38 2 50M5 23l19 21M28 19l25-2M43 2l-1 50-8-3M29 29l5 8"/>
+          </g>
+          <g transform="translate(259 9) rotate(-4 26 27)" class="red">
+            <path d="M1 17l18-2M12 3l-1 48-7-2M1 36l18-9M49 5L28 11q2 28-7 41M29 25l24-2M43 26v27"/>
+          </g>
+          <path d="M200 77q50-9 109-5" class="red" stroke-width="3.3"/>
+        </svg>
+      </h1>
+      <p>沿着箭头走，折出一条去红旗的近路。</p>
+    </div>
+    <div class="front-art">
+      <svg viewBox="0 0 360 273" aria-hidden="true">
+        <defs>
+          <pattern id="squares" width="25" height="24" patternUnits="userSpaceOnUse">
+            <path d="M0 24V0H25" fill="none" stroke="var(--ink)" stroke-width="1.65" opacity=".23"/>
+          </pattern>
+          <g id="tile">
+            <rect width="100" height="144" fill="var(--paper)"/>
+            <rect width="100" height="144" fill="url(#squares)"/>
+          </g>
+          <path id="outline" d="M36 98L136 68 228 103 335 69 319.16 213 212.16 247 120.16 212 20.16 242Z"/>
+        </defs>
+        <use href="#outline" fill="var(--ink)" opacity=".075" x="2" y="8"/>
+        <g transform="matrix(1 -.3 -.11 1 36 98)">
+          <use href="#tile"/>
+          <rect x="4" y="100" width="18" height="17" rx="3.5" fill="var(--ink)"/>
+          <path d="M6 25h13m-6-6 6 6-6 6" stroke="var(--ink)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+        </g>
+        <g transform="matrix(.92 .35 -.11 1 136 68)">
+          <use href="#tile"/>
+          <rect width="100" height="144" fill="var(--ink)" opacity=".055"/>
+          <rect x="54" y="100" width="18" height="17" rx="3.5" fill="var(--ink)"/>
+          <rect x="79" y="100" width="18" height="17" rx="3.5" fill="var(--ink)"/>
+          <path d="M55 36h13m-6-6 6 6-6 6" stroke="var(--ink)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+        </g>
+        <g transform="matrix(1.07 -.34 -.11 1 228 103)">
+          <use href="#tile"/>
+          <rect x="29" y="5" width="18" height="17" rx="3.5" fill="var(--ink)"/>
+          <path d="M62 116v-14m-6 6 6-6 6 6" stroke="var(--ink)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+        </g>
+        <use href="#outline" fill="none" stroke="var(--ink)" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M136 70l-15.8 140M228 105l-15.8 140" stroke="var(--red)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 6"/>
+        <g class="teal">
+          <use href="#prints" transform="translate(54 221) rotate(45) scale(.86)"/>
+          <use href="#prints" transform="translate(72 204) rotate(29) scale(.86)"/>
+          <use href="#prints" transform="translate(83 183) rotate(18) scale(.86)"/>
+          <use href="#prints" transform="translate(114 150) rotate(63) scale(.86)"/>
+          <use href="#prints" transform="translate(137 145) rotate(86) scale(.86)"/>
+          <use href="#prints" transform="translate(185 163) rotate(126) scale(.86)"/>
+          <use href="#prints" transform="translate(202 177) rotate(114) scale(.86)"/>
+          <use href="#prints" transform="translate(224 183) rotate(85) scale(.86)"/>
+          <use href="#prints" transform="translate(269 163) rotate(48) scale(.86)"/>
+          <use href="#prints" transform="translate(286 143) rotate(28) scale(.86)"/>
+          <use href="#bell-stroke" transform="translate(161 142) rotate(-12) scale(1.3)"/>
+          <use href="#bell-stroke" transform="translate(246 168) rotate(14) scale(1.3)"/>
+          <g class="march"><use href="#walker" transform="translate(87 128) rotate(6) scale(2.6)"/></g>
+          <use href="#twinkle" transform="translate(27 74) scale(.82)"/>
+          <use href="#twinkle" transform="translate(250 44) scale(.68)"/>
+          <use href="#twinkle" transform="translate(342 170) scale(.8)"/>
+        </g>
+        <g stroke-linecap="round" stroke-linejoin="round">
+          <path d="M293 121V41m-10 83 20-6" fill="none" stroke="var(--ink)" stroke-width="4.2"/>
+          <path d="M295 42l45 7-45 24Z" fill="var(--red)" stroke="var(--red)" stroke-width="3"/>
+          <path d="M111 63Q169 -16 229 74l-24-7m24 7-1-25" fill="none" stroke="var(--red)" stroke-width="4.7"/>
+          <path d="M51 86l-9-5m20 0-6-10m18 6V65M285 35l-7-9m16 3 1-10m9 13 8-9" fill="none" stroke="var(--ink)" stroke-width="3"/>
+        </g>
+      </svg>
+    </div>
+    <div class="menu">
+      <button id="begin" class="btn main-btn">开始游戏<svg class="icon"><use href="#go-icon"/></svg></button>
+      <button id="select" class="btn"><svg class="icon"><use href="#four"/></svg>选关</button>
+    </div>
+  </section>
+
+  <section id="levels" hidden class="view">
+    <header class="top">
+      <button id="levels-home" class="simple"><svg class="icon"><use href="#back-icon"/></svg>首页</button>
+      <button id="levels-sound" class="simple sound"></button>
+    </header>
+    <div class="album">
+      <h2>选关</h2><p id="progress"></p>
+      <div id="cards"></div>
+      <button id="trial" role="switch" class="simple" aria-checked="false">试玩全开<span class="switch"></span></button>
+    </div>
+  </section>
+  <section id="play" hidden class="view">
+    <header class="top">
+      <button id="play-home" class="simple"><svg class="icon"><use href="#back-icon"/></svg>首页</button>
+      <h2 id="chapter"></h2>
+      <button id="play-sound" class="simple sound"></button>
+    </header>
+    <div class="stats" id="hud">
+      <div><svg class="icon" viewBox="-12 -12 24 24"><use href="#prints" transform="rotate(25) scale(1.35)"/></svg>剩余<b id="left"></b>步</div>
+      <div class="teal"><svg class="icon" viewBox="-14 -14 28 28"><use href="#bell-stroke"/></svg>铃<b id="bells"></b></div>
+      <div class="red"><svg class="icon"><use href="#fold-icon"/></svg>对折<b id="folds"></b></div>
+    </div>
+    <div class="paper-slot">
+      <svg id="board" aria-label="方格纸，点红色虚线预览，或从纸边向内拖动" role="group"></svg>
+    </div>
+    <div id="talk" role="status">
+      <span id="number"></span><span id="tip"></span><button id="skip" class="simple">跳过</button>
+    </div>
+    <div class="controls">
+      <button class="btn" id="walk">走一步</button>
+      <button class="btn main-btn" id="auto">自动走</button>
+      <button class="btn accent" id="fold">对折</button>
+    </div>
+    <div class="tools">
+      <button id="restart" class="simple"><svg class="icon"><use href="#again-icon"/></svg>重开</button>
+      <button id="play-levels" class="simple"><svg class="icon"><use href="#four"/></svg>选关</button>
+    </div>
+  </section>
+  <section id="result" class="view" hidden>
+    <div class="summary">
+      <div class="caption" id="result-name"></div>
+      <h2 id="outcome"></h2>
+      <p id="praise"></p>
+    </div>
+    <div class="stats" id="report-stats">
+      <div>步数<b id="total-steps"></b></div>
+      <div class="red">对折<b id="total-folds"></b></div>
+      <div class="teal">铃<b id="total-bells"></b></div>
+    </div>
+    <figure>
+      <figcaption><span>脚印轨迹</span></figcaption>
+      <div class="paper-slot"><svg id="route" role="img" aria-label="脚印轨迹图，同号脚印是一对穿越点"></svg></div>
+      <p id="shortcuts"></p>
+    </figure>
+    <div class="menu">
+      <button id="next" class="btn main-btn"></button>
+      <button id="retry" class="btn">再来一次</button>
+      <button id="result-levels" class="simple"><svg class="icon"><use href="#four"/></svg>选关</button>
+    </div>
+  </section>
+</main>
+<script id="rules">
+(() => {
+  'use strict';
+  // (x,y) starts at the top left. A crease at k separates cells k-1 and k.
+  const vectors = { '^':[0,-1], '>':[1,0], 'v':[0,1], '<':[-1,0] };
+  function sheet(name, budget, facing, lines, rows, tip) {
+    const width = rows[0].length, height = rows.length;
+    const creases = lines.map(s => ({axis:s[0], at:Number(s.slice(1))}));
+    const cells = rows.join(''), start = cells.indexOf('S');
+    const bells = [];
+    for (let i = 0; i < cells.length; i++) if (cells[i] === 'o') bells.push(i);
+    return {name, budget, facing, width, height, rows, creases, bells, tip,
+      start:{x:start % width, y:Math.floor(start / width)}, fullMask:(1 << bells.length)-1};
+  }
+  const LEVELS = [
+    sheet('初次对折', 8, '^', ['x3','y3'], [
+      '.......',
+      '.#...F.',
+      '..>..#.',
+      '...#...',
+      '.v..>.#',
+      '..#.o..',
+      '.#..o#.',
+      '.S..o..',
+      '.......',
+    ], '从纸边往里拖，也可以点红线预览。'),
+    sheet('转个弯', 13, '^', ['y4','x3'], [
+      '.......',
+      '...#...',
+      '....ov.',
+      '.#.#...',
+      '.....o.',
+      'F>o.#..',
+      '...#.#.',
+      '.S.....',
+      '.......',
+    ], '走上箭头会转向，折过去仍朝原来的方向。'),
+    sheet('借个箭头', 14, '^', ['x2','x4'], [
+      '........',
+      '>F.##...',
+      '...o....',
+      '^...^o<.',
+      '.#..#.o.',
+      '..#..#<.',
+      '.o.#....',
+      '.S...#..',
+      '........',
+    ], '对折落在箭头上，纸人的朝向不变。'),
+    sheet('原路返回', 17, '>', ['y6','x3','y3'], [
+      '...F...',
+      '.#..v..',
+      '..#....',
+      '.v.#>o#',
+      '.o..#..',
+      '.>o#...',
+      '...#.#.',
+      '.S.o#..',
+      '.......',
+    ], '有条折痕会送你回起点，先看看落脚处。'),
+    sheet('岔路拾铃', 19, '^', ['x4','y4','x6'], [
+      '........',
+      '.#>.F##.',
+      '......o.',
+      '.#...^..',
+      '.>.o#.#.',
+      '...#..o.',
+      '.o..#...',
+      '.S...#..',
+      '........',
+    ], '岔路上的铃，可以折过去再折回来拿。'),
+    sheet('纸上回环', 24, '>', ['x3','y5','x5'], [
+      '........',
+      'F..##.#.',
+      '..>ov...',
+      '.....#..',
+      '^<..#.<.',
+      '..##v.o.',
+      '..o.o...',
+      '..^.<.#.',
+      '#So^.#..',
+      '........',
+    ], '多借几次同一条折痕，绕回来也能抄近路。'),
+  ];
+
+  function createGame(level = 0) {
+    if (typeof level === 'number') level = LEVELS[level];
+    return {level, ...level.start, dir:level.facing, steps:0, folds:0, mask:0,
+            status:'playing', trail:[]};
+  }
+  function landing(level, x, y) {
+    const cell = level.rows[y]?.[x];
+    const reason = !cell ? 'edge' : cell === '#' ? 'ink' : '';
+    return {x, y, valid:!reason, reason};
+  }
+  function mirror(state, index) {
+    const line = state.level.creases[index];
+    if (!line) return null;
+    const p = {x:state.x, y:state.y};
+    p[line.axis] = 2 * line.at - 1 - p[line.axis];
+    return landing(state.level, p.x, p.y);
+  }
+  // All callers share this immutable transition, including the solver. A blocked
+  // move returns the original object and never consumes a step.
+  function applyAction(state, action) {
+    if (state.status !== 'playing') return state;
+    const fold = action.type === 'fold';
+    const {level, dir} = state;
+    const [dx, dy] = vectors[dir];
+    const dest = fold ? mirror(state, action.index) :
+        action.type === 'walk' ? landing(level, state.x + dx, state.y + dy) : null;
+    if (!dest?.valid) return state;
+    const {x, y} = dest, cell = level.rows[y][x];
+    const step = state.steps + 1, folds = state.folds + Number(fold);
+    const mask = cell === 'o' ? state.mask | (1 << level.bells.indexOf(y*level.width+x)) : state.mask;
+    return {level, x, y, dir:!fold && vectors[cell] ? cell : dir,
+      steps:step, folds, mask,
+      status:cell === 'F' ? 'won' : step >= level.budget ? 'lost' : 'playing',
+      trail:state.trail.concat({x, y, pair:fold ? folds : 0, action})};
+  }
+  function solve(level, {allBells=false, allowFold=true, minFolds=false}={}) {
+    const start = createGame(level);
+    const actions = [{type:'walk'}];
+    if (allowFold) start.level.creases.forEach((_,index) => actions.push({type:'fold',index}));
+    // BFS by steps. At identical position/direction/mask/step count a route
+    // with more folds cannot improve either objective.
+    let layer = [start], best = null;
+    while (layer.length) {
+      const next = new Map();
+      for (const s of layer) {
+        if (s.status === 'won' && (!allBells || s.mask === s.level.fullMask)) {
+          if (!best || s.folds < best.folds) best = s;
+        }
+        if (s.status !== 'playing' || (best && s.folds >= best.folds)) continue;
+        for (const action of actions) {
+          const n = applyAction(s, action);
+          if (n === s || n.status === 'lost') continue;
+          const key = [n.x,n.y,n.dir,n.steps,n.mask].join(',');
+          if (!next.has(key) || next.get(key).folds > n.folds) next.set(key,n);
+        }
+      }
+      if (best && !minFolds) break;
+      layer = Array.from(next.values());
+    }
+    return best && {steps:best.steps, folds:best.folds, mask:best.mask, actions:best.trail.map(t=>t.action)};
+  }
+  window.__G05__ = {LEVELS, createGame, applyAction, solve, mirror};
+})();
+</script>
+<script id="interface">
+(() => {
+  'use strict';
+  const {LEVELS,createGame,applyAction,mirror} = window.__G05__;
+  const $ = id => document.getElementById(id);
+  const board = $('board');
+  const C = 48, pad = 24;
+  const ink = 'var(--ink)', red = 'var(--red)', teal = 'var(--teal)', paper = 'var(--paper)';
+  const angle = {'^':0, '>':90, 'v':180, '<':270};
+  const count = mask => mask.toString(2).split('1').length-1;
+  const label = i => String(i+1).padStart(2,'0');
+  const use = (id,transform='',color=ink,opacity=1) =>
+    `<use href="#${id}" transform="${transform}" color="${color}" opacity="${opacity}"/>`;
+  const icon = id => `<svg class="icon" viewBox="0 0 24 24"><use href="#${id}"/></svg>`;
+  const here = p => `${(p.x+.5)*C} ${(p.y+.5)*C}`;
+  const path = (d,color,width,extra='') =>
+    `<path d="${d}" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" fill="none" ${extra}/>`;
+  const pos = (p,body,attrs='') => `<g transform="translate(${here(p)})" ${attrs}>${body}</g>`;
+  const lerp = (a,b,f) => a+(b-a)*f;
+  const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
+
+  function read(key, fallback) {
+    try { return JSON.parse(localStorage.getItem('g05.'+key)) ?? fallback; }
+    catch { return fallback; }
+  }
+  function save(key,value) {
+    try { localStorage.setItem('g05.'+key,JSON.stringify(value)); } catch {}
+  }
+  const record = read('bells',[]);
+  const scores = LEVELS.map((l,i) => Number.isInteger(record[i]) ? clamp(record[i],-1,l.bells.length) : -1);
+  let muted = read('mute',false), trial = false, skipGuide = read('skip',false);
+
+  // Sound effects are short envelopes and a filtered noise burst. No audio files.
+  let audio, noise, output;
+  function unlockSound() {
+    if (muted) return;
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      if (!audio) {
+        audio = new Audio();
+        output = audio.createGain();
+        output.connect(audio.destination);
+        noise = audio.createBuffer(1,Math.round(audio.sampleRate*.46),audio.sampleRate);
+        const samples = noise.getChannelData(0);
+        for (let j=0;j<samples.length;j++) samples[j] = Math.random()*2-1;
+      }
+      if (audio.state === 'suspended') audio.resume().catch(()=>{});
+    } catch { audio = null; }
+  }
+  function note(freq, volume, duration, delay=0, end=freq, wave='sine') {
+    const t = audio.currentTime+delay, oscillator=audio.createOscillator(), gain=audio.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(freq,t);
+    oscillator.frequency.exponentialRampToValueAtTime(end,t+duration);
+    gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(volume,t+.008);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    oscillator.connect(gain); gain.connect(output);
+    oscillator.start(t); oscillator.stop(t+duration+.02);
+  }
+  function fx(kind) {
+    if (!audio || muted) return;
+    if (kind==='paper') {
+      const t=audio.currentTime, source=audio.createBufferSource(), filter=audio.createBiquadFilter(), g=audio.createGain();
+      source.buffer=noise;
+      filter.type='bandpass'; filter.Q.value=.7;
+      filter.frequency.setValueAtTime(650,t);
+      filter.frequency.exponentialRampToValueAtTime(4800,t+.19);
+      filter.frequency.exponentialRampToValueAtTime(950,t+.39);
+      g.gain.setValueAtTime(.0001,t);
+      g.gain.linearRampToValueAtTime(.105,t+.105);
+      g.gain.linearRampToValueAtTime(.022,t+.18);
+      g.gain.linearRampToValueAtTime(.088,t+.25);
+      g.gain.exponentialRampToValueAtTime(.0001,t+.41);
+      source.connect(filter); filter.connect(g); g.connect(output); source.start(t);
+    } else if (kind==='bell') {
+      note(1245,.085,.73); note(2496,.028,.39); note(1865,.026,.49,.055);
+    } else if (kind==='step') note(660,.055,.095,0,430,'triangle');
+    else if (kind==='bump') note(145,.16,.22,0,56,'triangle');
+    else if (kind==='won') [587,740,880,1175].forEach((f,i)=>note(f,.08,.43,i*.105));
+    else if (kind==='lost') [392,330,247].forEach((f,i)=>note(f,.07,.43,i*.14));
+  }
+  for (const event of ['pointerdown','keydown','click']) {
+    document.addEventListener(event, unlockSound, {capture:true});
+  }
+  function soundLabels() {
+    for (const name of ['home','play','levels']) {
+      const b=$(name+'-sound');
+      b.innerHTML = icon(muted?'off-icon':'sound-icon')+(muted?'静音':'音效');
+      b.setAttribute('aria-pressed',String(!muted));
+      b.setAttribute('aria-label',muted?'打开音效':'静音');
+    }
+  }
+  function toggleSound() {
+    muted=!muted; save('mute',muted); soundLabels();
+    if (!muted) unlockSound();
+    if (output) output.gain.value=muted ? 0 : 1;
+    fx('step');
+  }
+
+  function pin(number,x,y,scale) {
+    return `<g transform="translate(${x} ${y}) scale(${scale})">
+      <rect x="-16" y="-10" width="32" height="20" rx="10" fill="${teal}" stroke="${paper}" stroke-width="1.5"/>
+      ${use('prints','translate(-8 0) scale(.77)',paper)}
+      <text x="4.5" y="5.1" fill="${paper}" text-anchor="middle" font-size="14" font-weight="800">${number}</text></g>`;
+  }
+  function trace(s,small) {
+    let prev=s.level.start, walks='', jumps='', pins='';
+    const pairs = new Map();
+    function stamp(p,n) {
+      const key=here(p);
+      if (!pairs.has(key)) pairs.set(key,[]);
+      pairs.get(key).push(n);
+    }
+    for (const t of s.trail) {
+      if (t.pair) {
+        stamp(prev,t.pair); stamp(t,t.pair);
+        if (small && s.folds<=4) jumps+=`M${here(prev)}L${here(t)}`;
+      } else walks+=`M${here(prev)}L${here(t)}`;
+      prev=t;
+    }
+    for (const [xy,nums] of pairs) {
+      pins+=`<g transform="translate(${xy})">`;
+      const n=nums.length;
+      if (!small) {
+        pins+=pin(nums[n-1],-8,14,.83);
+      } else if (n===1) pins+=pin(nums[0],0,10,1.12);
+      else if (n===2) pins+=pin(nums[0],0,-10,1)+pin(nums[1],0,10,1);
+      else {
+        const cols=Math.ceil(Math.sqrt(n*.7)), rows=Math.ceil(n/cols);
+        nums.forEach((number,i)=>{
+          pins+=pin(number, ((i%cols+.5)/cols-.5)*46, ((Math.floor(i/cols)+.5)/rows-.5)*46, Math.min(1.5/cols,2.3/rows));
+        });
+      }
+      pins+='</g>';
+    }
+    return {line:(jumps?path(jumps,red,2.6,'stroke-dasharray="3 6" opacity=".58"'):'')+
+      (walks?path(walks,teal,small?5.3:3,small?'opacity=".8"':'opacity=".34" stroke-dasharray="2 7"'):''),
+      pins};
+  }
+  function dimensions(l) { return {w:l.width*C,h:l.height*C}; }
+  function setBox(el,w,h,m) {
+    el.setAttribute('viewBox',`${-m} ${-m} ${w+2*m} ${h+2*m}`);
+  }
+  function sheetArt(s,small=false) {
+    const l=s.level,{w,h}=dimensions(l);
+    const {line,pins}=trace(s,small);
+    let grid='',tiles='',details='',marks='';
+    for(let x=C;x<w;x+=C) grid+=`M${x} 0v${h}`;
+    for(let y=C;y<h;y+=C) grid+=`M0 ${y}h${w}`;
+    l.rows.forEach((row,y)=>[...row].forEach((cell,x)=>{
+      const p={x,y};
+      if (cell==='#') {
+        tiles+=pos(p,`<rect x="-18.5" y="-18.5" width="37" height="37" rx="6.5" fill="${ink}"/>`);
+      } else if (cell==='o') {
+        const got=s.mask & (1 << l.bells.indexOf(y*l.width+x));
+        if (!got || small) details+=pos(p,use('bell-stroke','scale(1.22)',teal,got?.46:1));
+      } else if (cell==='F') {
+        details+=pos(p,use('flag-art',small?'translate(2 -5) scale(1.14)':'translate(1 0) scale(1.18)'));
+      } else if (cell==='S') {
+        details+=pos(p,`<circle r="16.5" fill="none" stroke="${teal}" stroke-width="2.2" stroke-dasharray="4 4" opacity=".65"/>`);
+      } else if (cell in angle) {
+        details+=pos(p,`<g transform="rotate(${angle[cell]})" opacity="${small?.57:1}">${path('M0 12V-12M-10 -2 0 -12 10 -2',ink,4.5)}</g>`);
+      }
+    }));
+    for (const c of l.creases) {
+      const k=c.at*C, v=c.axis==='x';
+      marks+=path(v?`M${k} 0V${h}`:`M0 ${k}H${w}`,red,small?1.8:2.2,`stroke-dasharray="7 7" opacity="${small?.43:1}"`);
+    }
+    return `<rect width="${w}" height="${h}" fill="${paper}" stroke="${ink}" stroke-width="1.7" stroke-opacity=".76"/>
+      ${path(grid,ink,1.15,'opacity=".2"')}${tiles}${marks}${line}${details}${pins}`;
+  }
+  function person(s,from=null,bump=false) {
+    const x=from?(from.x-s.x)*C:0,y=from?(from.y-s.y)*C:0;
+    const motion = from ? `<animateTransform attributeName="transform" type="translate" values="${x} ${y};${x/2} ${y/2-5};0 0" dur=".18s"/>` :
+      bump ? '<animateTransform attributeName="transform" type="translate" values="0 0;4 0;-4 0;2 0;0 0" dur=".23s"/>' : '';
+    return pos(s,`<g>${motion}<circle r="19" fill="${paper}" opacity=".91"/>
+      ${use('walker',`translate(-2 2) scale(${s.dir==='<'?-1:1} 1)`)}
+      <g transform="rotate(${angle[s.dir]})"><path d="M-5 -16 0 -22 5 -16Z" fill="${teal}" stroke="${paper}" stroke-width="1"/></g></g>`);
+  }
+  function ring(s) {
+    return pos(s,`<g pointer-events="none">
+      <circle r="9" fill="none" stroke="${teal}" stroke-width="2"><animate attributeName="r" from="10" to="27" dur=".41s" fill="freeze"/></circle>
+      ${use('twinkle','translate(-18 -11) scale(.8)',teal)}
+      ${use('twinkle','translate(18 -15) scale(.62)',teal)}
+      <animate attributeName="opacity" values="1;1;0" dur=".53s" fill="freeze"/>
+      <g>${use('bell-stroke','translate(0 -23) rotate(14) scale(.78)',teal)}
+      <animateTransform attributeName="transform" type="translate" from="0 0" to="0 -15" dur=".53s" fill="freeze"/></g>
+      </g>`);
+  }
+  function drawRoute(s) {
+    const {w,h}=dimensions(s.level), route=$('route');
+    setBox(route,w,h,4);
+    route.innerHTML=sheetArt(s,true)+(s.status==='lost'?person(s):'');
+  }
+
+  let screen='home', levelIndex=0, game=null;
+  let auto=false, timer=null, locked=false, pointer=null, chosen=-1, guide=false, notice='';
+  function guideStep() {
+    if (!guide) return 0;
+    if (!game.steps) return 1;
+    if (game.x===5 && game.y===4) return 3;
+    return game.folds===1 && game.x>=4 && game.y>=4 ? 2 : 0;
+  }
+  function highlight() {
+    if (chosen>=0) return chosen;
+    return ({1:0,3:1})[guideStep()] ?? -1;
+  }
+  function creaseArt(l) {
+    const {w,h}=dimensions(l);
+    let body='';
+    l.creases.forEach((c,i)=>{
+      const k=c.at*C, v=c.axis==='x', active=highlight()===i;
+      const d=v?`M${k} 0V${h}`:`M0 ${k}H${w}`;
+      if (active) {
+        body+=path(d,red,14,'opacity=".1"');
+        body+=path(d,red,3.2,'stroke-dasharray="7 7"');
+      }
+      body+=use('cut',v?`translate(${k} -12)`:`translate(-12 ${k}) rotate(-90)`);
+      body+=`<g transform="${v?`translate(${k} ${h})`:`translate(${w} ${k}) rotate(-90)`}" fill="${red}">
+        <path d="M-6 8 0 0 6 8Z"/>${active?'<path d="M-6 16 0 8 6 16Z"/>':''}</g>`;
+    });
+    if (guideStep()===1 && chosen<0) {
+      body+=`<g transform="translate(0 ${7.5*C})">
+        <animateTransform attributeName="transform" type="translate" additive="sum" values="-4 0;4 0;-4 0" dur="1.25s" repeatCount="indefinite"/>
+        <rect x="-13" y="-21" width="14" height="42" rx="6" fill="${red}"/>
+        ${path('M-6 -8v16',paper,2)}${path('M9 0h25M24 -9l10 9-10 9',red,3.6)}</g>`;
+    }
+    return body;
+  }
+  function preview(s,index) {
+    const {x,y,valid}=mirror(s,index);
+    const dest={x:clamp(x,-.13,s.level.width-.87),y:clamp(y,-.13,s.level.height-.87)};
+    const color=valid?teal:red;
+    return path(`M${here(s)}L${here(dest)}`,color,3,'stroke-dasharray="4 6"')+
+      pos(dest,`<circle r="18.5" fill="${paper}" fill-opacity=".82" stroke="${color}" stroke-width="2.1"/>
+        ${valid ? use('prints','rotate(22) scale(1.85)',teal,.78) : path('M-7 -7 7 7M7 -7 -7 7',red,4)}`);
+  }
+  // Project a curled strip from the grabbed edge. The clip removes the part
+  // of the sheet that has already lifted away from the table.
+  function bend(l,drag) {
+    const {w,h}=dimensions(l), {axis,side,distance}=drag;
+    const vertical=axis==='x', length=vertical?h:w, width=vertical?w:h;
+    const at=drag[vertical?'y':'x'];
+    const f=Math.min(distance*.54,width*.35);
+    const transform=vertical ? (side>0?'':`translate(${w} 0) scale(-1 1)`) :
+      (side>0?'matrix(0 1 1 0 0 0)':`matrix(0 -1 1 0 0 ${h})`);
+    const top=f*(1-.42*at/length), bot=f*(.58+.42*at/length);
+    const curve=`M${top} 0 Q${f*.57} ${at} ${bot} ${length}`;
+    const reverse=`L${bot*1.5} ${length} Q${f*2.25} ${at} ${top*1.5} 0 Z`;
+    const clip=`<clipPath id="lift"><path transform="${transform}" d="${curve}H${width}V0Z"/></clipPath>`;
+    const curl=`<g transform="${transform}">
+        <path d="${curve}${reverse}" fill="${paper}" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="${curve}${reverse}" fill="${ink}" opacity=".08"/>
+        ${path(`M${top*1.3} 0 Q${f*1.92} ${at} ${bot*1.3} ${length}`,ink,1,'opacity=".16"')}</g>`;
+    return {clip,curl};
+  }
+  function drawBoard({from=null,bump=false,bell=false}={}) {
+    const l=game.level, {w,h}=dimensions(l);
+    setBox(board,w,h,pad);
+    const curl=pointer?.axis && chosen>=0 ? bend(l,pointer) : null;
+    board.innerHTML=`${curl?.clip||''}<g ${curl?'clip-path="url(#lift)"':''}>
+      <rect y="4" width="${w}" height="${h}" fill="${ink}" opacity=".065"/>
+      ${sheetArt(game)}${creaseArt(l)}</g>${curl?.curl||''}
+      ${chosen>=0?preview(game,chosen):''}${person(game,from,bump)}${bell?ring(game):''}`;
+  }
+  function hud() {
+    $('left').textContent=game.level.budget-game.steps;
+    $('bells').textContent=count(game.mask)+'/'+game.level.bells.length;
+    $('folds').textContent=game.folds;
+    $('auto').textContent=auto?'暂停':'自动走';
+    $('auto').setAttribute('aria-pressed',String(auto));
+  }
+  function prompt() {
+    const stage=guideStep(), valid=chosen>=0 ? mirror(game,chosen) : null;
+    const dragging=pointer?.axis;
+    let msg=notice || game.level.tip;
+    if (stage===1) msg='从左侧纸边向右拖，沿竖线对折。';
+    if (stage===2) msg=auto?'纸人会沿箭头走，连收三枚铃。':'点「自动走」，让纸人沿路收铃。';
+    if (stage===3) msg='到岔口了，点横向红线瞄准旗子。';
+    if (notice && stage!==3) msg=notice;
+    if (valid) {
+      if (!valid.valid) msg=valid.reason==='ink'?'落点是墨块，不能对折。':'落点在纸外，不能对折。';
+      else if (dragging) msg=pointer.ready?'松手对折，落在脚印处。':'再往里拖一点。';
+      else msg='再点红线或「对折」确认。';
+    }
+    if (locked) msg='对折中，展开后朝向不变。';
+    $('number').hidden=$('skip').hidden=!stage;
+    $('number').textContent=stage+' / 3';
+    $('tip').textContent=msg;
+    $('talk').classList.toggle('warn',!!valid && !valid.valid);
+    $('fold').classList.toggle('ready',!!valid?.valid);
+    $('fold').disabled=locked || (!!valid && !valid.valid);
+    $('auto').classList.toggle('guide',stage===2 && !auto && !valid && !locked);
+    $('fold').classList.toggle('guide',!!valid?.valid && !!stage && !locked && !dragging);
+  }
+  function refresh(options) { hud(); prompt(); drawBoard(options); }
+  function setLock(value) {
+    locked=value;
+    for (const key of ['play-home','play-sound','walk','auto','fold','restart','play-levels','skip']) $(key).disabled=value;
+    board.setAttribute('aria-busy',String(value));
+  }
+  function clearClock() {
+    if (timer!==null) clearTimeout(timer);
+    timer=null;
+  }
+  function schedule() {
+    clearClock();
+    if (auto && !locked && !pointer && chosen<0 && screen==='play') timer=setTimeout(walk,650);
+  }
+  function finishMove() {
+    if (game.status!=='playing') settle();
+    else schedule();
+  }
+  function walk() {
+    if (locked || screen!=='play' || pointer) return;
+    clearClock();
+    chosen=-1;
+    const prev=game;
+    game=applyAction(game,{type:'walk'});
+    if (game===prev) {
+      auto=false; notice='前面走不通，试试对折。';
+      fx('bump'); refresh({bump:true});
+      return;
+    }
+    notice='';
+    const bell=game.mask!==prev.mask;
+    fx('step');
+    if (bell) fx('bell');
+    refresh({from:prev,bell});
+    finishMove();
+  }
+  function toggleAuto() {
+    if (pointer) return;
+    chosen=-1; auto=!auto; notice='';
+    refresh(); schedule();
+  }
+  function choose(index) {
+    clearClock(); chosen=index; notice='';
+    prompt(); drawBoard();
+    if (index<0) schedule();
+  }
+
+  // Rotate the moving half about the actual crease, keeping the other half
+  // clipped in place. The passenger detaches at the instant of contact.
+  function fold(index) {
+    const start=game;
+    const end=applyAction(start,{type:'fold',index});
+    if (locked || screen!=='play' || end===start) return;
+    const l=start.level,{w,h}=dimensions(l), crease=l.creases[index];
+    const k=crease.at*C, vertical=crease.axis==='x', left=start[crease.axis]<crease.at;
+    const far=vertical?w:h;
+    const half=(a,b)=>vertical?
+      `<rect x="${a}" width="${b-a}" height="${h}"/>`:`<rect y="${a}" height="${b-a}" width="${w}"/>`;
+    const fixed=left?half(k,far):half(0,k), moving=left?half(0,k):half(k,far);
+    clearClock(); chosen=-1; notice='';
+    setLock(true); prompt();
+    fx('paper');
+    const original=sheetArt(start);
+    board.innerHTML=`<defs><clipPath id="fixed-half">${fixed}</clipPath>
+      <clipPath id="moving-half">${moving}</clipPath></defs>
+      <g clip-path="url(#fixed-half)" id="fixed">${original}</g>
+      <g id="swing"><g clip-path="url(#moving-half)">
+        <rect width="${w}" height="${h}" fill="${paper}"/>
+        <g id="front">${original}</g>
+        <rect width="${w}" height="${h}" fill="${ink}" id="shade" opacity="0"/>
+        <g id="hinge" stroke="${ink}" stroke-width="1.6" fill="none">${moving}</g>
+      </g></g>
+      <g id="rider">${person(start)}</g>`;
+    const swing=$('swing'), rider=$('rider'), shade=$('shade'), front=$('front');
+    const t0=performance.now(), bell=start.mask!==end.mask;
+    let down=false;
+    function tick(now) {
+      const ms=Math.max(0,now-t0);
+      if (!down && ms>=450) {
+        game=end; down=true;
+        $('fixed').innerHTML=sheetArt(end);
+        hud(); fx('paper');
+        if (bell) fx('bell');
+      }
+      if (ms>=800) {
+        setLock(false);
+        refresh({bell});
+        finishMove();
+        return;
+      }
+      const t=down ? 1-(ms-450)/350 : ms/450;
+      const a=Math.PI*t*t*(3-2*t), scale=Math.cos(a), lift=Math.sin(a);
+      const tilt=(left?1:-1)*lift*.07;
+      swing.setAttribute('transform',vertical ?
+        `matrix(${scale} ${tilt} 0 1 ${k*(1-scale)} ${-k*tilt})`:
+        `matrix(1 0 ${tilt} ${scale} ${-k*tilt} ${k*(1-scale)})`);
+      shade.setAttribute('opacity',.09*lift+(scale<0?.045:0));
+      front.setAttribute('opacity',scale<0?.23:1);
+      const progress=down?1:(1-scale)/2;
+      const shift=down?0:((start[crease.axis]+.5)*C-k)*tilt;
+      const dx=lerp(0,(end.x-start.x)*C,progress)+(vertical?0:shift);
+      const dy=lerp(0,(end.y-start.y)*C,progress)+(vertical?shift:0);
+      rider.setAttribute('transform',`translate(${dx} ${dy})`);
+      // Leave space for an off-centre crease whose longer half swings past the edge.
+      const extra=Math.max(0,(left?k:far-k)*-scale-(left?far-k:k));
+      board.setAttribute('viewBox',`${-pad-(!left&&vertical?extra:0)} ${-pad-(!left&&!vertical?extra:0)} ${w+2*pad+(vertical?extra:0)} ${h+2*pad+(vertical?0:extra)}`);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+  // Convert CSS pixels to SVG units with the same meet/centre transform as
+  // preserveAspectRatio. The interactive area includes the outside handles.
+  function point(e) {
+    const rect=board.getBoundingClientRect(), {w,h}=dimensions(game.level);
+    const scale=Math.min(rect.width/(w+2*pad),rect.height/(h+2*pad));
+    return {x:(e.clientX-rect.left-rect.width/2)/scale+w/2,
+            y:(e.clientY-rect.top-rect.height/2)/scale+h/2,scale};
+  }
+  function hitLine(p,axis=null) {
+    const l=game.level,{w,h}=dimensions(l);
+    if (p.x < -pad || p.x>w+pad || p.y < -pad || p.y>h+pad) return -1;
+    let best=-1, distance=axis ? Infinity : Math.min(C*.48,18/p.scale);
+    l.creases.forEach((c,i)=>{
+      if (axis && c.axis!==axis) return;
+      const d=Math.abs(c.at*C-p[c.axis]);
+      if (d<distance || (d===distance && i===highlight())) { best=i; distance=d; }
+    });
+    return best;
+  }
+  function edge(at,max,margin) { return at<=margin ? 1 : at>=max-margin ? -1 : 0; }
+  board.addEventListener('pointerdown',e=>{
+    if (screen!=='play' || locked || pointer || e.button>0) return;
+    e.preventDefault();
+    clearClock();
+    const p=point(e), {w,h}=dimensions(game.level);
+    const margin=Math.max(.52*C,20/p.scale);
+    const inside=p.x>=-pad && p.x<=w+pad && p.y>=-pad && p.y<=h+pad;
+    pointer={...p,id:e.pointerId,hit:hitLine(p),
+      sx:inside ? edge(p.x,w,margin) : 0, sy:inside ? edge(p.y,h,margin) : 0};
+    board.setPointerCapture?.(e.pointerId);
+  });
+  function track(e) {
+    if (!pointer || locked || e.pointerId!==pointer.id) return;
+    const p=point(e), d=pointer, dx=p.x-d.x, dy=p.y-d.y;
+    if (!d.moved && Math.hypot(dx,dy)*d.scale<7) return;
+    d.moved=true;
+    const horizontal=Math.abs(dx)>=Math.abs(dy);
+    const side=horizontal?d.sx:d.sy, distance=(horizontal?dx:dy)*side;
+    if (!side || distance<=0) {
+      d.axis=null; chosen=-1; d.ready=false;
+    } else {
+      d.axis=horizontal?'x':'y'; d.side=side; d.distance=distance;
+      const {w,h}=dimensions(game.level);
+      chosen=hitLine({x:clamp(p.x,0,w),y:clamp(p.y,0,h)},d.axis);
+      d.ready=chosen>=0 && distance>=Math.max(20/d.scale,C*.62);
+    }
+    drawBoard(); prompt();
+  }
+  board.addEventListener('pointermove',track);
+  board.addEventListener('pointerup',e=>{
+    if (!pointer || pointer.id!==e.pointerId || locked) return;
+    track(e);
+    const drag=pointer;
+    pointer=null;
+    if (board.hasPointerCapture?.(e.pointerId)) board.releasePointerCapture(e.pointerId);
+    if (drag.moved) {
+      if (drag.ready && mirror(game,chosen)?.valid) fold(chosen);
+      else {
+        const reason=mirror(game,chosen)?.reason;
+        choose(-1);
+        if (reason) {
+          notice=reason==='ink'?'落点是墨块，不能对折。':'落点在纸外，不能对折。';
+          prompt();
+        }
+      }
+    } else if (drag.hit>=0 && drag.hit===chosen && mirror(game,chosen).valid) fold(chosen);
+    else choose(drag.hit===chosen ? -1 : drag.hit);
+  });
+  function cancelDrag(e) {
+    if (!pointer || e.pointerId!==pointer.id) return;
+    pointer=null; choose(-1);
+  }
+  board.addEventListener('pointercancel',cancelDrag);
+  board.addEventListener('lostpointercapture',cancelDrag);
+  document.addEventListener('pointerdown',e=>{
+    if (screen==='play' && !locked && !pointer && chosen>=0 && !board.contains(e.target) && !$('fold').contains(e.target)) choose(-1);
+  },true);
+
+  function show(id) {
+    screen=id;
+    for (const name of ['home','levels','play','result']) $(name).hidden=name!==id;
+    clearClock(); auto=false; chosen=-1; pointer=null; notice='';
+  }
+  function start(i) {
+    if (locked || !LEVELS[i]) return;
+    levelIndex=i; game=createGame(i); guide=i===0 && !skipGuide;
+    show('play');
+    $('chapter').innerHTML=`<span>${label(i)}</span>${game.level.name}`;
+    refresh();
+  }
+  function levels() {
+    show('levels');
+    $('progress').textContent=`已通关 ${scores.filter(n=>n>=0).length} / ${LEVELS.length}`;
+    $('trial').setAttribute('aria-checked',String(trial));
+    const list=$('cards');
+    list.replaceChildren();
+    LEVELS.forEach((l,i)=>{
+      const done=scores[i]>=0;
+      const card=document.createElement('button');
+      card.className='card'+(done?' done':'');
+      card.id='level-'+i;
+      card.disabled=!trial && i>0 && !done && scores[i-1]<0;
+      const status=card.disabled ? icon('lock-icon')+'未解锁' : !done?'去挑战':
+        `已通关 <svg viewBox="-14 -14 28 28"><use href="#bell-stroke"/></svg>${scores[i]}/${l.bells.length}`;
+      card.innerHTML=`<strong>${label(i)}</strong><span>${l.name}</span><small>${status}</small>`;
+      card.addEventListener('click',()=>{ if (!card.disabled) start(i); });
+      list.appendChild(card);
+    });
+  }
+  function settle() {
+    const won=game.status==='won', n=count(game.mask), l=game.level;
+    show('result');
+    if (won) {
+      scores[levelIndex]=Math.max(n,scores[levelIndex]);
+      save('bells',scores);
+    }
+    $('result').classList.toggle('lost',!won);
+    $('result-name').textContent=label(levelIndex)+'　'+l.name;
+    $('outcome').textContent=won?'抵达红旗！':'步数用完啦';
+    $('praise').textContent=won ? (game.mask===l.fullMask?'全铃收齐，一枚也没落下！':'顺利通关！下次试着带上所有铃。') : '再折一次，试试另一条近路。';
+    $('total-steps').textContent=game.steps+' / '+l.budget;
+    $('total-folds').textContent=game.folds;
+    $('total-bells').textContent=n+' / '+l.bells.length;
+    $('shortcuts').textContent=`一张纸，我抄了 ${game.folds} 次近路。`;
+    const last=levelIndex===LEVELS.length-1;
+    $('next').hidden=!won;
+    $('next').innerHTML=(last?'回到首页':'下一关')+icon('go-icon');
+    $('retry').classList.toggle('main-btn',!won);
+    drawRoute(game);
+    fx(game.status);
+  }
+  function click(id,fn) {
+    $(id).addEventListener('click',()=>{
+      if (!locked && !pointer && !$(id).disabled) fn();
+    });
+  }
+  for (const name of ['home','levels','play']) click(name+'-sound',toggleSound);
+  for (const name of ['levels-home','play-home']) click(name,()=>show('home'));
+  for (const name of ['select','play-levels','result-levels']) click(name,levels);
+  for (const name of ['restart','retry']) click(name,()=>start(levelIndex));
+  click('trial',()=>{trial=!trial;levels();});
+  click('begin',()=>{
+    const i=scores.findIndex(n=>n<0);
+    start(i<0?0:i);
+  });
+  click('next',()=>levelIndex+1<LEVELS.length ? start(levelIndex+1) : show('home'));
+  click('skip',()=>{skipGuide=true;save('skip',true);guide=false;notice='';refresh();});
+  click('walk',()=>{auto=false;walk();});
+  click('auto',toggleAuto);
+  click('fold',()=>{
+    if (chosen>=0) fold(chosen);
+    else {
+      const first=game.level.creases.findIndex((_,i)=>mirror(game,i).valid);
+      choose(highlight()>=0?highlight():Math.max(0,first));
+    }
+  });
+  document.addEventListener('keydown',e=>{
+    if (screen!=='play'||locked||pointer||e.repeat) return;
+    if (e.key==='Escape') choose(-1);
+    if (/^[123]$/.test(e.key)) {
+      const index=Number(e.key)-1;
+      if (!game.level.creases[index]) return;
+      if (chosen===index && mirror(game,index).valid) fold(index);
+      else choose(index);
+    }
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden && screen==='play') {
+      auto=false; clearClock(); hud();
+      if (pointer) cancelDrag({pointerId:pointer.id});
+      if (!locked) prompt();
+    }
+  });
+  soundLabels();
+})();
+</script>
+</body>
+</html>
